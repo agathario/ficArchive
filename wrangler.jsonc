@@ -1,0 +1,12 @@
+// Cloudflare Workers config: publishes this repo as a static site.
+// What gets uploaded is controlled by .assetsignore (same syntax as .gitignore).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must match the project name you chose in the Cloudflare dashboard.
+  "name": "ficarchive",
+  "compatibility_date": "2026-11-26",
+  "assets": {
+    // Serve files from the repo root, minus anything listed in .assetsignore.
+    "directory": "."
+  }
+}

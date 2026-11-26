@@ -1,0 +1,30 @@
+# Files Cloudflare should NOT publish. Same syntax as .gitignore.
+# Anything not listed here goes live on the site.
+
+# Repo / tooling
+.git
+.gitignore
+.assetsignore
+.claude
+.DS_Store
+**/.DS_Store
+wrangler.jsonc
+node_modules
+*.code-workspace
+
+# Working folders and scripts
+staging/
+originals/
+checkLinks.py
+process.log
+*.log
+.phase4.lock
+fic_data.json.tmp-*
+oldindex.html
+
+# assets/: hide everything except what the pages actually load
+assets/*
+!assets/darkMode.css
+!assets/kudos.js
+!assets/favicon/
+!assets/Lucida-Grande/
