@@ -28,3 +28,4 @@ assets/*
 !assets/kudos.js
 !assets/favicon/
 !assets/Lucida-Grande/
+!assets/preview.png
