@@ -29,10 +29,10 @@ from urllib.parse import urlparse, parse_qs, unquote
 # CONFIGURATION — edit these paths before running (relative to assets/)
 # ==============================================================================
 
-PHASE2_CSV    = 'phase2_download_links_202609251440.csv'   # path to your Phase 2 CSV
+PHASE2_CSV    = 'downloadFiles/phase2_download_links_202611280241.csv'   # path to your Phase 2 CSV
 COOKIES_FILE  = 'cookies.json'                # path to your exported cookies JSON
 OUTPUT_DIR    = '../staging'               # folder where .html files will be saved
-SUMMARY_CSV   = 'phase3_summary202609251440.csv'          # output summary
+SUMMARY_CSV   = 'downloadFiles/phase3_summary202611280241.csv'          # output summary
 
 DELAY_SECONDS      = 10     # seconds between downloads
 RETRY_WAIT_1       = 60     # first retry wait (seconds) after 429

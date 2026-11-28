@@ -1,6 +1,6 @@
 # AO3 Bookmark Downloader — Setup & Usage
 
-A pipeline for archiving your AO3 bookmarks as HTML files: Phases 1–3 collect and download them into `staging/`, then Phase 4 (`phase4_process.py`) processes them into `archive/`.
+A pipeline for archiving your AO3 bookmarks as HTML files: Phase 1 collects your bookmarks, Phase 2+3 downloads them into `staging/`, then Phase 4 (`phase4_process.py`) processes them into `archive/`.
 
 ---
 
@@ -8,14 +8,22 @@ A pipeline for archiving your AO3 bookmarks as HTML files: Phases 1–3 collect 
 
 | File | What it does |
 |---|---|
-| `phase1_bookmarks.js` | Collects work URLs from your bookmarks pages |
-| `phase2_download_links.js` | Visits each work and grabs the HTML download link |
-| `phase3_download.py` | Downloads the HTML files into `staging/` using your exported cookies |
+| `phase1_bookmarks.js` | Collects work URLs (and titles) from your bookmarks pages |
+| `phase2and3_download.js` | Downloads each fic straight from the Phase 1 CSV into `staging/` (browser console) |
+| `phase2_download_links.js` \* | Fallback: visits each work and grabs the HTML download link |
+| `phase3_download.js` \* | Fallback: downloads from a Phase 2 CSV in the browser console |
+| `phase3_download.py` \* | Fallback: downloads from a Phase 2 CSV in Python, using your exported cookies |
 | `readings_history.js` | Standalone: collects your reading history (work, last visited, visit count) into a CSV |
+
+\* The old separate Phase 2 and Phase 3 scripts are kept as a fallback, in case the combined script stops working (for example, if AO3 changes how download links work). See [Fallback: separate Phase 2 and Phase 3](#fallback-separate-phase-2-and-phase-3).
 
 ---
 
 ## One-time setup
+
+The main pipeline (Phase 1 and Phase 2+3) runs entirely in Chrome's DevTools console while you're logged into AO3, so it needs no setup beyond Chrome. Phase 4 needs Python with `beautifulsoup4` (step 3 below).
+
+Steps 1 and 2 are only needed for the Python fallback, `phase3_download.py`.
 
 ### 1. Install the Cookie-Editor extension
 
@@ -37,7 +45,7 @@ https://chromewebstore.google.com/detail/cookie-editor/hlkenndednhfkekhgcdicdfdd
 pip install requests beautifulsoup4
 ```
 
-(`requests` is for Phase 3 downloads; `beautifulsoup4` is for processing.)
+(`beautifulsoup4` is for processing; `requests` is only needed for the Python fallback, `phase3_download.py`.)
 
 ---
 
@@ -59,7 +67,38 @@ pip install requests beautifulsoup4
 
 ---
 
-### Phase 2 — Get download links
+### Phase 2+3 — Download the fics
+
+AO3 serves a fic's download from its work ID alone, so this script builds each download link from the Phase 1 CSV and downloads it directly, with no separate pass over each fic's page. That's one request per fic instead of two, so half the time and half the load on AO3.
+
+1. While logged into AO3 in Chrome, open **`https://download.archiveofourown.org/robots.txt`** in a tab.
+   - The script has to run on the download site, because that's where AO3 serves the files from and the browser won't let a script on `archiveofourown.org` read them.
+   - `robots.txt` is just a page that stays on that site: the site's home page redirects back to AO3, and fic download links save a file instead of staying open.
+2. Open DevTools → Console, paste the whole of **`phase2and3_download.js`**, and press Enter.
+3. Click the red **Start Phases 2+3** button at the top of the page.
+4. Pick your Phase 1 CSV(s). You can select the `bookmarked` and `updated` CSVs together; fics in both are only downloaded once.
+5. Pick the project's **`staging/`** folder, and allow Chrome to edit it when asked.
+6. Watch progress in the console. **Stop** finishes the current fic and stops.
+7. At the end (or when it stops) it downloads **`phase3_summary<timestamp>.csv`** to your Downloads folder. Move it into `assets/downloadFiles/`.
+8. Go straight to **Step 1 — Process new fics** below.
+
+Files are saved **directly to `staging/`** in the archive's naming format, `{workID}_{slug}.html`, all lowercase (e.g. `62107414_crimson.html`). The slug is rebuilt from the Phase 1 title using AO3's own rule, so names match what the old Phase 3 produced.
+
+**Errors while downloading:**
+- **`429` or the "Shields are up!" page:** the script stops right away, without retrying. "Shields are up!" means AO3 has switched on its bot protection because it's under strain. Wait a while (hours, sometimes longer) before re-running.
+- **5xx errors and timeouts:** AO3 is overloaded. The script retries these twice (after 30s, then 90s), and stops if 5 fics in a row fail.
+- **`403` / `404`:** the fic is locked or deleted. It's recorded in the summary and the run continues.
+- **`not_a_fic_file`:** AO3 sent back one of its own site pages, such as a login page, instead of the fic. It isn't saved. This usually means the fic is restricted to logged-in users; download it by hand.
+
+**Resuming:** Just re-run it with the same CSVs. It skips files already in `staging/`. Once `phase4_process.py` has moved them into `archive/` they're no longer in `staging/`, so a re-run will download them again. That's harmless: processing keeps whichever copy has the higher word count.
+
+---
+
+### Fallback: separate Phase 2 and Phase 3
+
+Use these if the combined script stops working, for example if AO3 starts requiring the exact download link from the fic's page. Phase 2 visits each fic's page to collect its real download link; Phase 3 then downloads from that list.
+
+#### Phase 2 — Get download links
 
 1. Stay on AO3 in Chrome (still logged in).
 2. Open **`phase2_download_links.js`** in a text editor.
@@ -72,9 +111,13 @@ pip install requests beautifulsoup4
 
 > **Note:** Some works will show `no_download_link` — this usually means the work is locked to logged-in users only and the download wasn't available, or the work has been deleted since you bookmarked it. These rows are excluded from Phase 3 automatically.
 
----
+#### Phase 3 — Download HTML files (browser)
 
-### Phase 3 — Download HTML files
+`phase3_download.js` works like the combined script: same `robots.txt` tab, same button, same stopping rules. The differences are that you pick your **Phase 2** CSV instead of the Phase 1 ones, and the button says **Start Phase 3**.
+
+#### Phase 3 — Download HTML files (Python)
+
+`phase3_download.py` doesn't work while AO3's "Shields are up!" bot protection is on, because the check needs a real browser. Use the browser version then.
 
 1. Put your Phase 2 CSV and `cookies.json` in `assets/` (next to `phase3_download.py`).
 2. Edit the config at the top of `phase3_download.py`. All paths are relative to `assets/`:
@@ -89,9 +132,9 @@ pip install requests beautifulsoup4
 5. A summary CSV is written to `assets/` under the `SUMMARY_CSV` name.
 6. Go straight to **Step 1 — Process new fics** below.
 
-**Errors while downloading:** `525` (Cloudflare "SSL handshake failed"), other 5xx errors and timeouts mean AO3's servers are overloaded, not that anything's wrong on your end. The script waits and retries those twice (30s, then 90s) before giving up on a fic, and stops the run early if 10 fics in a row fail (AO3 is probably down). A `429` means you're being rate-limited; the script backs off for 1–2 minutes. `403`/`404` fail immediately (locked or deleted work).
+**Errors while downloading (Python):** `525` (Cloudflare "SSL handshake failed"), other 5xx errors and timeouts mean AO3's servers are overloaded, not that anything's wrong on your end. The script waits and retries those twice (30s, then 90s) before giving up on a fic, and stops the run early if 10 fics in a row fail (AO3 is probably down). A `429` means you're being rate-limited; the script backs off for 1–2 minutes. `403`/`404` fail immediately (locked or deleted work).
 
-**Resuming Phase 3:** Just re-run the script. It skips files that are already in `staging/`. Once `phase4_process.py` has moved them into `archive/`, they're no longer in `staging/`, so re-running the same CSV after processing will download them again. That's harmless: processing keeps whichever copy has the higher word count.
+**Resuming Phase 3:** Just re-run the script. It skips files that are already in `staging/`, with the same caveat as the combined script: fics already moved into `archive/` get downloaded again, which is harmless.
 
 ---
 
@@ -99,18 +142,18 @@ pip install requests beautifulsoup4
 
 | File | Contents |
 |---|---|
-| `phase1_bookmarks.csv` | `work_url`, `collected_at`, `status` |
-| `phase2_download_links.csv` | `work_url`, `download_url`, `collected_at`, `status` |
-| `phase3_summary*.csv` (name set in config) | `work_url`, `download_url`, `filename`, `updated_at`, `attempted_at`, `status` |
+| `phase1_bookmarks_<sort>_<timestamp>.csv` | `work_url`, `title`, `author_name`, `author_url`, `collected_at`, `status` |
+| `phase2_download_links_<timestamp>.csv` (fallback only) | `work_url`, `download_url`, `collected_at`, `status` |
+| `phase3_summary*.csv` | `work_url`, `download_url`, `filename`, `updated_at`, `attempted_at`, `status` |
 | `../staging/*.html` | The downloaded fic files, named `{workID}_{slug}.html`, waiting for processing |
 
-The `updated_at` column in the Phase 3 summary contains the Unix timestamp from AO3's download URL — this is the last time the work was updated, and is useful for detecting new chapters on future runs.
+The combined Phase 2+3 script and both fallback Phase 3 scripts write the same summary format. In the fallback scripts' summaries, `updated_at` holds the Unix timestamp from AO3's download link, which is the last time the work was updated. The combined script never sees AO3's real link, so its `updated_at` column is blank. The fic's dates are still in the downloaded file itself, which is where Phase 4 reads them from.
 
 ---
 
 ## Processing & archiving downloaded fics
 
-After Phase 3 you have raw AO3 HTML files in `staging/`. The scripts below live in `assets/` and turn those into a clean, browsable archive.
+After Phase 2+3 you have raw AO3 HTML files in `staging/`. The scripts below live in `assets/` and turn those into a clean, browsable archive.
 
 ### Which file does what
 
@@ -137,7 +180,7 @@ Both override CSVs are matched to fics by **work ID** (the number at the start o
 
 ### Step 1 — Process new fics
 
-Phase 3 already puts downloads in `staging/` (you can also drop AO3 HTML files in by hand), then run:
+Phase 2+3 already puts downloads in `staging/` (you can also drop AO3 HTML files in by hand), then run:
 
 ```bash
 python assets/phase4_process.py
@@ -227,7 +270,7 @@ Each row has a `page` column. Duplicates are removed within a run, but not acros
 
 ## Tips
 
-- **How long will this take?** With 10-second delays, 100 bookmarks = ~17 minutes for Phase 1, ~17 minutes for Phase 2, ~17 minutes for Phase 3. Plan for an hour total, plus any retry waits.
+- **How long will this take?** Phase 1 reads about 20 bookmarks per page at 10 seconds a page, so it's quick. Phase 2+3 waits 15 seconds between fics, so 100 fics take about 25 minutes, plus any retry waits. (The fallback route takes about twice as long: Phase 2's pass over every fic page comes first.)
 - **Don't use AO3 in the same browser tab** while the console scripts are running — it won't break anything but the extra requests won't help with rate limits.
-- **The `updated_at` timestamp** is your friend for future incremental runs: compare it against your last run's summary CSV to find only works that have been updated since.
+- **Finding updated fics:** run Phase 1 with `SORT = 'updated'` over the first few pages to catch old bookmarks with new chapters. If you need AO3's exact `updated_at` timestamps, use the fallback Phase 2, whose download links include them.
 - **Keep your CSVs.** They're your paper trail and your resume points.
