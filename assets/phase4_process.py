@@ -87,6 +87,37 @@ PENDO_SNIPPET = """\
 
 KUDOS_SCRIPT_SRC = "../assets/kudos.js"
 
+# Link previews (Open Graph tags read by Discord, iMessage, social media, etc.)
+SITE_URL      = "https://fics.agathario.io"
+OG_SITE_NAME  = "fics.agathario.io"
+OG_IMAGE      = f"{SITE_URL}/assets/preview.png"
+OG_THEME      = "#9900ff"
+
+INDEX_OG_TAGS = f"""\
+  <!-- link previews (Discord, iMessage, social media) -->
+  <meta name="description" content="willow's collection of agathario fics">
+  <meta property="og:site_name" content="{OG_SITE_NAME}">
+  <meta property="og:title" content="agathario archive">
+  <meta property="og:description" content="a collection of agathario fics lovingly curated by willow">
+  <meta property="og:url" content="{SITE_URL}/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{OG_IMAGE}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="an agathario archive">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="{OG_THEME}">"""
+
+
+def og_description(meta: dict) -> str:
+    """e.g. 'by Cthulhus_Curse · Mature · Complete · 21,348 words' (blank parts skipped)."""
+    parts = [f"by {meta['author']}" if meta.get("author") else "",
+             meta.get("rating", ""), meta.get("status", "")]
+    words = re.sub(r"[^\d]", "", str(meta.get("word_count", "")))
+    if words:
+        parts.append(f"{int(words):,} words")
+    return " · ".join(p for p in parts if p)
+
 # Favicon  (files live in assets/favicon/; assets/add_favicon.py backfills
 # existing fic pages). prefix is "" for root pages, "../" for archive pages.
 def favicon_links(prefix: str = "") -> str:
@@ -497,7 +528,9 @@ def clean_html(soup: BeautifulSoup, meta: dict) -> BeautifulSoup:
     css_link = soup.new_tag("link", rel="stylesheet", href="../assets/darkMode.css")
     head.append(css_link)
 
-    # --- Favicon ---
+    # --- Favicon (drop any earlier copies first so reprocessing doesn't stack them) ---
+    for link in soup.find_all("link", rel=lambda r: r and ("icon" in r or "apple-touch-icon" in r)):
+        link.decompose()
     head.append(BeautifulSoup(favicon_links("../"), "html.parser"))
 
     # --- Inject/update archive meta tags ---
@@ -518,6 +551,29 @@ def clean_html(soup: BeautifulSoup, meta: dict) -> BeautifulSoup:
         else:
             m = soup.new_tag("meta")
             m["name"] = name
+            m["content"] = content
+            head.append(m)
+
+    # --- Link preview tags (Open Graph); updated in place on reprocess ---
+    desc = og_description(meta)
+    preview_tags = [
+        ("property", "og:site_name",   OG_SITE_NAME),
+        ("property", "og:title",       meta.get("title") or "Untitled"),
+        ("property", "og:description", desc),
+        ("name",     "description",    desc),
+        ("property", "og:url",         f"{SITE_URL}/archive/{meta.get('source_file', '')}"),
+        ("property", "og:type",        "article"),
+        ("property", "og:image",       OG_IMAGE),
+        ("name",     "twitter:card",   "summary"),
+        ("name",     "theme-color",    OG_THEME),
+    ]
+    for attr, key, content in preview_tags:
+        existing = soup.find("meta", attrs={attr: key})
+        if existing:
+            existing["content"] = content
+        else:
+            m = soup.new_tag("meta")
+            m[attr] = key
             m["content"] = content
             head.append(m)
 
@@ -675,6 +731,7 @@ INDEX_TEMPLATE = """\
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AgathaRio</title>
+{og_tags}
 {favicon}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1597,7 +1654,7 @@ def build_index(manifest: dict):
     except ValueError:
         as_of = ""
     html = INDEX_TEMPLATE.format(fics_json=fics_json, as_of=as_of, pendo=PENDO_SNIPPET,
-                                 favicon=favicon_links())
+                                 favicon=favicon_links(), og_tags=INDEX_OG_TAGS)
     with open(INDEX_FILE, "w", encoding="utf-8") as f:
         f.write(html)
     log.info(f"index.html rebuilt ({len(manifest['fics'])} fics)")
